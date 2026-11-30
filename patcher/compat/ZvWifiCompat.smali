@@ -89,9 +89,7 @@
 
     iget-object p0, p0, Ljp/co/sony/ips/portalapp/common/device/did/DeviceInfo;->mModelName:Ljava/lang/String;
 
-    const-string v1, "ZV-E10"
-
-    invoke-virtual {v1, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+    invoke-static {p0}, Lzv/ZvWifiCompat;->isTargetModel(Ljava/lang/String;)Z
 
     move-result v0
 
@@ -195,5 +193,54 @@
     :zv_allow
     const/4 v0, 0x0
 
+    return v0
+.end method
+
+
+.method public static isTargetModel(Ljava/lang/String;)Z
+    .locals 2
+
+    const/4 v0, 0x0
+
+    if-eqz p0, :zv_no
+
+    const-string v1, "ZV-1"
+
+    invoke-virtual {v1, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v1
+
+    if-nez v1, :zv_yes
+
+    const-string v1, "DSC-ZV1"
+
+    invoke-virtual {v1, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v1
+
+    if-nez v1, :zv_yes
+
+    const-string v1, "ZV-1A"
+
+    invoke-virtual {v1, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v1
+
+    if-nez v1, :zv_yes
+
+    const-string v1, "ZV-E10"
+
+    invoke-virtual {v1, p0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v1
+
+    if-nez v1, :zv_yes
+
+    return v0
+
+    :zv_yes
+    const/4 v0, 0x1
+
+    :zv_no
     return v0
 .end method

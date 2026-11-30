@@ -143,13 +143,16 @@ def p1_usb_model_whitelist(s, debug):
         '    move-result-object v3\n\n'
         '    .line 49\n'
         '    invoke-direct {v2, v3}, Ljava/util/ArrayList;-><init>(Ljava/util/Collection;)V\n',
-        '\n    # ZVPATCH P1: treat the ZV-E10 as a USB-supported model\n'
-        f'    new-instance v3, {APP}/database/realm/SupportedCameraObject;\n\n'
-        f'    invoke-direct {{v3}}, {APP}/database/realm/SupportedCameraObject;-><init>()V\n\n'
-        '    const-string v4, "ZV-E10"\n\n'
-        f'    invoke-virtual {{v3, v4}}, {APP}/database/realm/SupportedCameraObject;->realmSet$modelName(Ljava/lang/String;)V\n\n'
-        '    invoke-virtual {v2, v3}, Ljava/util/ArrayList;->add(Ljava/lang/Object;)Z\n\n'
-        + log_line(debug, 'v3', 'P1 ZV-E10 appended to the USB supported-model list'))
+        '\n    # ZVPATCH P1: treat ZV-1 / DSC-ZV1 / ZV-1A / ZV-E10 as USB-supported models\n'
+        + ''.join(
+            f'    new-instance v3, {APP}/database/realm/SupportedCameraObject;\n\n'
+            f'    invoke-direct {{v3}}, {APP}/database/realm/SupportedCameraObject;-><init>()V\n\n'
+            f'    const-string v4, "{model}"\n\n'
+            f'    invoke-virtual {{v3, v4}}, {APP}/database/realm/SupportedCameraObject;->realmSet$modelName(Ljava/lang/String;)V\n\n'
+            '    invoke-virtual {v2, v3}, Ljava/util/ArrayList;->add(Ljava/lang/Object;)Z\n\n'
+            for model in ('ZV-1', 'DSC-ZV1', 'ZV-1A', 'ZV-E10')
+        )
+        + log_line(debug, 'v3', 'P1 ZV-1/DSC-ZV1/ZV-1A/ZV-E10 appended to the USB supported-model list'))
 
 
 def p2_usb_autoconnect_remote_control(s, debug):
@@ -295,11 +298,10 @@ def p8_camera_initiated_transfer(s, debug):
         '.method public final isUxpSupported()Z\n    .locals 5\n',
         '\n    # ZVPATCH P8: the ZV-E10 reports ServerVersion 3.00\n'
         f'    iget-object v0, p0, {APP}/common/device/did/DeviceInfo;->mModelName:Ljava/lang/String;\n\n'
-        '    const-string v1, "ZV-E10"\n\n'
-        '    invoke-virtual {v1, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z\n\n'
+        f'    invoke-static {{v0}}, {COMPAT};->isTargetModel(Ljava/lang/String;)Z\n\n'
         '    move-result v0\n\n'
         '    if-eqz v0, :zv_not_zve10\n\n'
-        + log_line(debug, 'v1', 'P8 ZV-E10 accepted for contents transfer') +
+        + log_line(debug, 'v1', 'P8 ZV-1/ZV-E10 accepted for contents transfer') +
         '    return v0\n\n'
         '    :zv_not_zve10\n')
 
@@ -323,6 +325,30 @@ def p9_start_live_view(s, debug):
 # --------------------------------------------------------------------------------------------
 # Diagnostics (debug only)
 # --------------------------------------------------------------------------------------------
+
+def p10_zv1_remote_control_available(s, debug):
+    """Enable Remote Shooting button for ZV-1 whose dd.xml reports remoteControl=UNKNOWN."""
+    s.insert_after(
+        f'{DID};',
+        '.method public final isRemoteControlAvailable()Z\n    .locals 2\n',
+        '\n    # ZVPATCH P10: ZV-1 reports remoteControl=UNKNOWN despite working PTP-IP remote control\n'
+        f'    invoke-static {{p0}}, {COMPAT};->isZvE10({DID};)Z\n\n'
+        '    move-result v0\n\n'
+        '    if-eqz v0, :zv_rc_orig\n\n'
+        + log_line(debug, 'v1', 'P10 ZV-1 isRemoteControlAvailable -> true') +
+        '    return v0\n\n'
+        '    :zv_rc_orig\n')
+
+
+def p11_usb_standard_open_session(s, debug):
+    """Use standard PTP OpenSession(1) instead of SDIO_OpenSession(1,0) which ZV-1 rejects on USB."""
+    s.insert_after(
+        f'{APP}/ptpip/initialization/Initializer;',
+        f'    iget-boolean v0, p0, {APP}/ptpip/initialization/Initializer;->mIsMtpEnabled:Z\n',
+        '\n    # ZVPATCH P11: force standard OpenSession(1) instead of SDIO_OpenSession\n'
+        '    const/4 v0, 0x0\n\n'
+        + log_line(debug, 'v1', 'P11 forced standard OpenSession(1)'))
+
 
 def d1_ptp_transaction_trace(s):
     """Log every USB PTP request, its result, transaction timeouts and the initialisation result."""
@@ -462,7 +488,7 @@ def main():
 
     functional = [p1_usb_model_whitelist, p2_usb_autoconnect_remote_control, p3_device_tab_keep_session_mode,
                   p4_usb_skip_device_log, p5_usb_camera_remote_control_only, p6_hide_import,
-                  p7_wifi_support, p8_camera_initiated_transfer, p9_start_live_view]
+                  p7_wifi_support, p8_camera_initiated_transfer, p9_start_live_view, p10_zv1_remote_control_available, p11_usb_standard_open_session]
     try:
         for patch in functional:
             patch(smali, debug)
